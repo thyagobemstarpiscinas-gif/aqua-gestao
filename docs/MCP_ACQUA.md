@@ -1,8 +1,11 @@
 # MCP ACQUA — medições de campo e agente de relatórios
 
-Estado: implementação preparada para homologação. Nenhum servidor foi contratado,
-implantado ou conectado ao ChatGPT. Nenhuma medição real foi gravada nos testes.
-O Streamlit continua funcionando independentemente deste serviço.
+Estado em 01/12/2026 (São Paulo): serviço implantado no Render, ainda em homologação.
+Endpoint MCP: https://acqua-mcp.onrender.com/mcp. A conexão personalizada
+ACQUA GESTÃO — Medições foi autenticada no ChatGPT, que reconheceu as cinco ferramentas.
+A conexão com Google Sheets ainda não foi configurada e a escrita permanece
+desativada. Nenhuma medição real foi gravada. O Streamlit funciona de forma
+independente deste serviço.
 
 ## Fluxo e ferramentas
 
@@ -26,7 +29,7 @@ O MCP recebe dados estruturados/transcrição; ele não faz reconhecimento de á
 A interpretação ocorre na conversa. Não precisa contratar API de transcrição.
 Não armazena o áudio original: preservar separadamente quando necessário.
 
-## Implantação proposta (aprovação de custo pendente)
+## Hospedagem autorizada e implantada
 
 - Render web service: US$ 7/mês (plano básico 512 MB).
 - Disco persistente de 1 GB: US$ 0,25/mês.
@@ -139,3 +142,29 @@ OAuth continua obrigatória: enquanto o usuário RT não for identificado, usar
 apenas o marcador `pendente-homologacao`, que não corresponde a um usuário
 real do provedor; a escrita permanece desativada. Nenhuma ferramenta deve ser
 considerada pronta para uso real por mera resposta de `/health`.
+
+### Verificação da infraestrutura hospedada
+
+- Serviço Render `acqua-mcp`: implantação Live da branch `feat/mcp-medicoes-rt`.
+- `/health`: HTTP 200, `status: ok`.
+- `/mcp` sem autenticação: HTTP 401 com challenge OAuth.
+- `/.well-known/oauth-protected-resource/mcp`: HTTP 200, recurso correto e emissor Auth0.
+- Discovery do emissor: endpoints HTTPS e PKCE S256 anunciados.
+- API Auth0 exclusiva para o endpoint MCP, acesso máquina-a-máquina desativado.
+- Cliente público Native com PKCE, callback exato do ChatGPT, concessões de
+  código e renovação; fluxo implícito desativado; escopos finitos de consulta
+  e registro. Renovação com rotação, validade máxima de 30 dias.
+- Identificação do login Google testada com sucesso; allowlist do servidor
+  configurada para o responsável, sem expor identificador pessoal neste documento.
+- Consentimento OAuth concluído: consulta, registro, perfil/e-mail e renovação
+  autorizados pelo usuário. Cadastro autenticado: `plugin_asdk_app_6b0f803919188191a3c44f1ded6ed34f`.
+  A interface listou `registrar_medicao` e as quatro ferramentas de leitura.
+  O cadastro anterior `plugin_asdk_app_6b0f7c951c9881919f02be4f1c1378da` ficou
+  sem ferramentas após falha inicial e não deve ser usado para medições.
+- A rejeição inicial veio do marcador provisório na allowlist. O identificador
+  real foi salvo no Render e a implantação corretiva ficou Live.
+- Diagnóstico de rejeições registra apenas códigos/tipos locais de falha,
+  sem tokens, claims nem mensagens de exceção. Suíte MCP: 40 testes aprovados.
+- Pendente: credencial Google dedicada e planilha fictícia,
+  homologação de escrita/releitura/importação/PDF,
+  depois habilitação dos dados reais. Health sozinho não comprova essas etapas.
