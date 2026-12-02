@@ -44,3 +44,23 @@ def test_resource_nao_inventa_endereco(monkeypatch):
     monkeypatch.delenv('ACQUA_MCP_RESOURCE', raising=False)
     monkeypatch.delenv('RENDER_EXTERNAL_URL', raising=False)
     with pytest.raises(ValueError): resource_from_env()
+
+
+def test_erro_google_diagnostica_codigo_sem_dados_privados(monkeypatch, caplog):
+    from integrations.acqua_mcp import sheets
+    class UpstreamError(Exception):
+        response = type('Response', (), {'status_code': 403})()
+        error = {'status': 'PERMISSION_DENIED', 'message': 'chave-privada-ficticia',
+                 'details': [{'reason': 'SERVICE_DISABLED', 'metadata': {'secret': 'nao-registrar'}}]}
+    def fail():
+        try:
+            raise UpstreamError('conteudo-confidencial')
+        except UpstreamError as cause:
+            raise PermissionError() from cause
+    monkeypatch.setattr(sheets, '_store_from_env', fail)
+    with pytest.raises(RuntimeError, match='Google Sheets indisponível'):
+        sheets.store_from_env()
+    assert 'http_status=403 reason=SERVICE_DISABLED' in caplog.text
+    assert 'chave-privada' not in caplog.text
+    assert 'conteudo-confidencial' not in caplog.text
+    assert 'nao-registrar' not in caplog.text

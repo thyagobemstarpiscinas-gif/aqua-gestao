@@ -1,4 +1,34 @@
 """Adaptador de planilha. Acrescenta linhas atômicas, sem importar/executar app.py."""
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def _log_connection_failure(exc):
+    # Mensagens/corpos de erro e credenciais nunca entram no log. Só códigos
+    # conhecidos do Google ajudam a distinguir API desativada de falta de acesso.
+    allowed = {'SERVICE_DISABLED', 'ACCESS_TOKEN_SCOPE_INSUFFICIENT',
+               'PERMISSION_DENIED', 'UNAUTHENTICATED', 'NOT_FOUND'}
+    status, reason = None, 'unknown'
+    current = exc
+    for _ in range(4):
+        response = getattr(current, 'response', None)
+        code = getattr(response, 'status_code', None)
+        if isinstance(code, int):
+            status = code
+        error = getattr(current, 'error', None)
+        if isinstance(error, dict):
+            if error.get('status') in allowed:
+                reason = error['status']
+            for detail in error.get('details', []):
+                if isinstance(detail, dict) and detail.get('reason') in allowed:
+                    reason = detail['reason']
+        current = getattr(current, '__cause__', None) or getattr(current, '__context__', None)
+        if current is None:
+            break
+    logger.warning('Sheets connection failed: kind=%s http_status=%s reason=%s',
+                   type(exc).__name__, status, reason)
+
 class SheetsStore:
     def __init__(self, spreadsheet):
         self.book = spreadsheet
@@ -22,7 +52,7 @@ class SheetsStore:
             'fields': 'userEnteredValue'}}]})
 
 
-def store_from_env():
+def _store_from_env():
     import json
     import os
     import gspread
@@ -35,6 +65,14 @@ def store_from_env():
     else:
         credentials = Credentials.from_service_account_file(os.environ['GOOGLE_APPLICATION_CREDENTIALS'], scopes=scopes)
     return SheetsStore(gspread.authorize(credentials).open_by_key(sid))
+
+
+def store_from_env():
+    try:
+        return _store_from_env()
+    except Exception as exc:
+        _log_connection_failure(exc)
+        raise RuntimeError('Acesso ao Google Sheets indisponível.') from None
 
 
 class LazyStore:
