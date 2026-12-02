@@ -1,0 +1,130 @@
+# MCP ACQUA — medições de campo e agente de relatórios
+
+Estado: implementação preparada para homologação. Nenhum servidor foi contratado,
+implantado ou conectado ao ChatGPT. Nenhuma medição real foi gravada nos testes.
+O Streamlit continua funcionando independentemente deste serviço.
+
+## Fluxo e ferramentas
+
+1. Thyago envia áudio/texto/foto de leitura. O agente transcreve valores legíveis,
+   resolve cliente pelo ID cadastrado, piscina exata e data real em São Paulo.
+   Confirmar origem RT explicitamente; nunca inferir só pelo nome do coletor.
+2. `listar_condominios` retorna clientes ACQUA/ambas ativos e suas piscinas.
+3. `preparar_medicao` valida sem gravar. Ausências ficam vazias; zero é leitura.
+   Cloro total inferior ao livre é preservado e sinalizado, CC não vira zero.
+4. `registrar_medicao` exige escopo `acqua:write` e habilitação de escrita.
+   Escreve visita na aba existente `🔬 Visitas` e relê antes de confirmar.
+   O identificador `V-MCP-<UUID>` é aceito pelo leitor do app (`startswith('V')`).
+5. `consultar_operacao` reconcilia timeout usando o MESMO UUID.
+6. `exportar_medicoes_mes` fornece medições e proveniência ao agente de relatórios,
+   separado por cliente e competência. A primeira versão exporta somente registros
+   deste MCP, com integridade verificável. Registros anteriores são apontados para
+   conferência, nunca ignorados silenciosamente. Não há geração/envio de e-mail
+   pelo servidor; o agente usa o renderizador já aprovado e pede OK do lote.
+
+O MCP recebe dados estruturados/transcrição; ele não faz reconhecimento de áudio.
+A interpretação ocorre na conversa. Não precisa contratar API de transcrição.
+Não armazena o áudio original: preservar separadamente quando necessário.
+
+## Implantação proposta (aprovação de custo pendente)
+
+- Render web service: US$ 7/mês (plano básico 512 MB).
+- Disco persistente de 1 GB: US$ 0,25/mês.
+- Autenticação: Auth0 Free, sujeita aos recursos/limites do plano.
+- Estimativa de infraestrutura: US$ 7,25/mês, antes de câmbio, impostos,
+  tráfego excedente e mudanças de preços. Conferir o total na contratação.
+- Não pressupõe assinatura adicional de API OpenAI. A disponibilidade da conexão
+  MCP personalizada no plano/ambiente ChatGPT deve ser verificada antes de gastar.
+- Conta Render e Auth0 devem pertencer ao usuário. Não cadastrar cartão,
+  contratar serviços ou criar assinatura sem aprovação específica.
+
+Fontes oficiais consultadas: https://render.com/pricing,
+https://render.com/docs/disks, https://auth0.com/pricing,
+https://developers.openai.com/plugins/build/auth.
+
+## Configuração do serviço
+
+Usar Blueprint `integrations/acqua_mcp/render.yaml` apontando para a branch
+revisada; Dockerfile na mesma pasta, contexto raiz. Começa com escrita desativada.
+Uma única réplica/processo. O disco impede coexistência de réplicas durante deploys
+no Render; o lock de arquivo serializa gravações entre processos. Não substituir
+por disco efêmero nem escalar horizontalmente sem implementar lock distribuído.
+
+Variáveis obrigatórias (somente no painel de secrets do host):
+
+| Variável | Valor |
+|---|---|
+| ACQUA_SHEETS_ID | Primeiro a planilha fictícia exclusiva de homologação |
+| ACQUA_GOOGLE_CREDENTIALS_JSON | JSON de conta de serviço dedicada, compartilhada apenas com a planilha pretendida |
+| ACQUA_RT_NOME | Nome do responsável técnico autenticado |
+| ACQUA_MCP_RESOURCE | URL HTTPS pública exata, incluindo `/mcp` |
+| ACQUA_OAUTH_ISSUER | Emissor OAuth HTTPS com barra final, conforme metadata |
+| ACQUA_OAUTH_JWKS_URL | URL JWKS HTTPS do mesmo domínio do emissor |
+| ACQUA_OAUTH_ALLOWED_SUBJECTS | `sub` do usuário autorizado; separados por vírgula, sem espaços extras |
+| ACQUA_MCP_LOCK_FILE | `/var/data/acqua/writer.lock` no disco persistente |
+| ACQUA_MCP_WRITE_ENABLED | `false` inicialmente; `true` após configurar homologação |
+| PORT | Fornecida pelo host |
+
+Não reutilizar PIN, secrets do Streamlit nem credencial administrativa genérica.
+A conta de serviço dedicada tem o escopo Sheets e acesso somente à planilha
+compartilhada com ela; não precisa de Drive ou Gmail. Configurar uma planilha
+fictícia com as mesmas abas/colunas e piscinas antes de ligar a escrita real.
+O serviço não cria abas, altera cadastros ou sobrescreve rascunhos.
+
+### OAuth e conexão ChatGPT
+
+Configurar provedor OAuth 2.1 com discovery e PKCE S256, emissão RS256 e audience
+igual a `ACQUA_MCP_RESOURCE`. Criar scopes `acqua:read` e `acqua:write`.
+Permitir somente o usuário responsável (allowlist do `sub`, também verificada no
+servidor). Configurar cliente OAuth para a conexão ChatGPT, URI de redirecionamento
+mostrada pelo próprio fluxo, com renovação via `offline_access` se disponível.
+O provedor deve suportar o parâmetro RFC 8707 `resource` durante autorização e
+troca de token; verificar no tenant real. Não assumir que apenas configurar
+`audience` resolve interoperabilidade. O código valida audience exata e rejeita
+usuário/emissor/assinatura/token expirado ou escopo insuficiente.
+
+O SDK publica `/.well-known/oauth-protected-resource/mcp` e o challenge 401.
+Conectar a URL `/mcp` por OAuth no ChatGPT depois da homologação. Não marcar a
+conexão como ativa antes de listar ferramentas e executar uma operação fictícia
+com gravação e releitura. O projeto não inclui um servidor emissor OAuth próprio.
+Se os recursos OAuth necessários não estiverem disponíveis no plano gratuito,
+reavaliar provedor/custo com o usuário antes de contratar outro plano.
+
+## Homologação antes de ativar dados reais
+
+- `/health`, 401 anônimo e metadata OAuth.
+- Login, scopes e usuário correto; negar conta diferente.
+- Listagem de Alfa/Adulto/Infantil na planilha fictícia.
+- Áudio/transcrição → preparar → registrar → consultar → exportar competência.
+- Reenvio do mesmo UUID não cria outra visita; conteúdo diferente é bloqueado.
+- Conferir pH/CL/CT e complementares, inclusive zeros e ausências por piscina.
+- Abrir o app de homologação e importar as visitas numa quarta-feira, sem deslocar
+  datas. Adulto e Infantil podem chegar em mensagens separadas no mesmo dia.
+- Usar o agente para gerar e conferir PDF integral; e-mail permanece sem envio.
+- Reiniciar host e repetir consulta/mesmo UUID; só então configurar produção.
+
+## Limites operacionais desta versão
+
+Gravações são aditivas. Correção de piscina já registrada na mesma data é
+bloqueada e exige conferência, sem sobrescrever dados. Não inclui foto documental,
+assinatura, checklist, dosagem nem parecer inventado. Essas informações continuam
+no fluxo do agente/app. O limite semanal do mensal foi preservado por piscina,
+com data real de qualquer dia; o restante do histórico continua na origem.
+Outros processos que editam a mesma planilha não participam do lock MCP; não
+editar as linhas MCP manualmente enquanto uma operação estiver em andamento.
+
+O envio de medições aqui não inicia execução contínua fora da conversa: cada
+mensagem aciona uma operação. O agendamento mensal é independente do servidor.
+
+## Verificação local
+
+Instalar dependências MCP num ambiente separado da produção:
+
+```bash
+python -m pip install -r integrations/acqua_mcp/requirements.txt pytest
+python -m pytest tests/mcp -q
+python -m py_compile app.py integrations/acqua_mcp/*.py utils/rt_selecao_semanal.py
+```
+
+Os testes usam dados fictícios, SDK MCP HTTP real e planilha em memória; não são
+homologação contra Google Sheets ou OAuth hospedados.
