@@ -3,8 +3,12 @@
 Estado em 01/12/2026 (São Paulo): serviço implantado no Render, ainda em homologação.
 Endpoint MCP: https://acqua-mcp.onrender.com/mcp. A conexão personalizada
 ACQUA GESTÃO — Medições foi autenticada no ChatGPT, que reconheceu as cinco ferramentas.
-A conexão com Google Sheets ainda não foi configurada e a escrita permanece
-desativada. Nenhuma medição real foi gravada. O Streamlit funciona de forma
+A credencial Google foi inserida pelo usuário no Render. Há uma planilha
+exclusiva de homologação, criada vazia com apenas um cadastro fictício e
+compartilhada com a conta dedicada. A escrita está habilitada somente para
+essa base fictícia. A primeira consulta retornou HTTP 403 `SERVICE_DISABLED`:
+é necessário ativar Google Sheets API no projeto da conta de serviço.
+Nenhuma medição, fictícia ou real, foi gravada. O Streamlit funciona de forma
 independente deste serviço.
 
 ## Fluxo e ferramentas
@@ -165,6 +169,14 @@ considerada pronta para uso real por mera resposta de `/health`.
   real foi salvo no Render e a implantação corretiva ficou Live.
 - Diagnóstico de rejeições registra apenas códigos/tipos locais de falha,
   sem tokens, claims nem mensagens de exceção. Suíte MCP: 40 testes aprovados.
-- Pendente: credencial Google dedicada e planilha fictícia,
+- Credencial Google dedicada inserida pelo usuário e implantação Live.
+- Planilha fictícia exclusiva criada do zero e compartilhada somente com a
+  conta dedicada e seu proprietário. Esquema de Clientes A:P e Visitas A:Z
+  conferido. Não se copiou a base privada de produção.
+- Diagnóstico Google: `PermissionError`, HTTP 403, `SERVICE_DISABLED`.
+  Ativar Google Sheets API antes de repetir a consulta. Erros de origem
+  recebem mensagem explícita de indisponibilidade, nunca lista vazia.
+- Suíte MCP após esse ajuste: 41 testes aprovados.
+- Pendente: ativação da API Google Sheets no projeto da credencial,
   homologação de escrita/releitura/importação/PDF,
   depois habilitação dos dados reais. Health sozinho não comprova essas etapas.
