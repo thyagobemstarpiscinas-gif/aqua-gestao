@@ -45,3 +45,14 @@ def test_config_rejeita_sem_usuario_e_jwks_externo():
         JWTVerifier('https://auth.example.com/', 'https://mcp.example.com/mcp', 'https://auth.example.com/jwks', [])
     with pytest.raises(ValueError):
         JWTVerifier('https://auth.example.com/', 'https://mcp.example.com/mcp', 'https://evil.example.com/jwks', ['user'])
+
+
+def test_diagnostico_nao_expoe_token_ou_excecao(monkeypatch, caplog):
+    verifier, _, _ = make_verifier(monkeypatch)
+    def fail(token):
+        raise jwt.InvalidAudienceError('dado-confidencial:' + token)
+    monkeypatch.setattr(verifier, 'decode', fail)
+    assert asyncio.run(verifier.verify_token('token-secreto-ficticio')) is None
+    assert 'InvalidAudienceError' in caplog.text
+    assert 'token-secreto-ficticio' not in caplog.text
+    assert 'dado-confidencial' not in caplog.text
