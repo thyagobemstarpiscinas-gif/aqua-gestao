@@ -35,3 +35,31 @@ def store_from_env():
     else:
         credentials = Credentials.from_service_account_file(os.environ['GOOGLE_APPLICATION_CREDENTIALS'], scopes=scopes)
     return SheetsStore(gspread.authorize(credentials).open_by_key(sid))
+
+
+class LazyStore:
+    """Só abre a planilha depois de uma ferramenta autenticada solicitar dados.
+
+    Permite verificar health/OAuth durante configuração, sem credencial Google.
+    Falhas não são transformadas em lista vazia nem guardadas como sucesso.
+    """
+    def __init__(self, factory=store_from_env):
+        import threading
+        self.factory = factory
+        self._store = None
+        self._lock = threading.RLock()
+
+    def _get(self):
+        with self._lock:
+            if self._store is None:
+                self._store = self.factory()
+            return self._store
+
+    def clientes(self):
+        return self._get().clientes()
+
+    def visitas(self):
+        return self._get().visitas()
+
+    def append(self, row):
+        return self._get().append(row)

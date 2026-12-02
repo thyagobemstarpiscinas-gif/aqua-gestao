@@ -57,7 +57,7 @@ Variáveis obrigatórias (somente no painel de secrets do host):
 | ACQUA_SHEETS_ID | Primeiro a planilha fictícia exclusiva de homologação |
 | ACQUA_GOOGLE_CREDENTIALS_JSON | JSON de conta de serviço dedicada, compartilhada apenas com a planilha pretendida |
 | ACQUA_RT_NOME | Nome do responsável técnico autenticado |
-| ACQUA_MCP_RESOURCE | URL HTTPS pública exata, incluindo `/mcp` |
+| ACQUA_MCP_RESOURCE | URL HTTPS pública exata, incluindo `/mcp`; no Render, pode ser omitida para usar `RENDER_EXTERNAL_URL` + `/mcp` |
 | ACQUA_OAUTH_ISSUER | Emissor OAuth HTTPS com barra final, conforme metadata |
 | ACQUA_OAUTH_JWKS_URL | URL JWKS HTTPS do mesmo domínio do emissor |
 | ACQUA_OAUTH_ALLOWED_SUBJECTS | `sub` do usuário autorizado; separados por vírgula, sem espaços extras |
@@ -128,3 +128,14 @@ python -m py_compile app.py integrations/acqua_mcp/*.py utils/rt_selecao_semanal
 
 Os testes usam dados fictícios, SDK MCP HTTP real e planilha em memória; não são
 homologação contra Google Sheets ou OAuth hospedados.
+
+### Inicialização durante a configuração
+
+O serviço inicia health e OAuth sem abrir a planilha. O adaptador Google só é
+inicializado ao executar uma ferramenta autenticada; uma credencial ausente
+continua sendo erro, nunca resposta de cadastro vazio. Isso permite homologar
+a infraestrutura antes de fornecer credenciais Google. A allowlist de usuários
+OAuth continua obrigatória: enquanto o usuário RT não for identificado, usar
+apenas o marcador `pendente-homologacao`, que não corresponde a um usuário
+real do provedor; a escrita permanece desativada. Nenhuma ferramenta deve ser
+considerada pronta para uso real por mera resposta de `/health`.

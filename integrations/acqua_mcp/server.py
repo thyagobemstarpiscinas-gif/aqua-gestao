@@ -14,7 +14,7 @@ from integrations.acqua_mcp.locking import FileLock
 from integrations.acqua_mcp.auth import JWTVerifier, https_url
 from integrations.acqua_mcp.models import Medicao
 from integrations.acqua_mcp.service import AcquaService
-from integrations.acqua_mcp.sheets import store_from_env
+from integrations.acqua_mcp.sheets import LazyStore
 
 
 READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
@@ -85,15 +85,25 @@ def create_server(service, *, issuer, resource, verifier):
     return mcp
 
 
+def resource_from_env():
+    explicit = os.environ.get('ACQUA_MCP_RESOURCE')
+    external = os.environ.get('RENDER_EXTERNAL_URL')
+    if explicit:
+        return https_url(explicit)
+    if external:
+        return https_url(external.rstrip('/') + '/mcp')
+    raise ValueError('Configure ACQUA_MCP_RESOURCE ou a URL externa fornecida pelo Render.')
+
+
 def main():
     # Falha fechada: nenhuma variável tem fallback para a produção.
     issuer = os.environ['ACQUA_OAUTH_ISSUER']
-    resource = os.environ['ACQUA_MCP_RESOURCE']
+    resource = resource_from_env()
     verifier = JWTVerifier(issuer, resource, os.environ['ACQUA_OAUTH_JWKS_URL'],
                            os.environ['ACQUA_OAUTH_ALLOWED_SUBJECTS'].split(','))
     escrita = os.environ.get('ACQUA_MCP_WRITE_ENABLED') == 'true'
     lock = FileLock(os.environ['ACQUA_MCP_LOCK_FILE']) if escrita else None
-    service = AcquaService(store_from_env(), responsavel=os.environ['ACQUA_RT_NOME'], escrita=escrita, lock=lock)
+    service = AcquaService(LazyStore(), responsavel=os.environ['ACQUA_RT_NOME'], escrita=escrita, lock=lock)
     create_server(service, issuer=issuer, resource=resource, verifier=verifier).run(transport='streamable-http')
 
 
