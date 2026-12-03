@@ -74,6 +74,29 @@ class TestMensalRTExcluiOperadorNoApp(unittest.TestCase):
         # Nada é apagado da planilha.
         self.assertEqual([r[1] for r in vis.linhas[1:]], ["V1", "V2", "V3", "V4", "V5"])
 
+    def test_quarta_rt_piscinas_em_mensagens_separadas(self):
+        import streamlit as st_real
+        self._preparar_alfa()
+        vis = sys.modules["gspread"].PLANILHA.worksheet("🔬 Visitas")
+        linhas = []
+        for vid, piscina, ph in [("V-MCP-a", "Piscina Adulto", "7.4"),
+                                  ("V-MCP-b", "Piscina Infantil", "7.5")]:
+            p = _payload("07/10/2026", "", "", rt=True)
+            p["piscinas"] = [{"nome": piscina, "ph": ph, "cloro_livre": "0.0", "turbidez": "0.0"}]
+            row = _linha(vid, "07/10/2026", ph, "0.0", rt=True)
+            row[22] = json.dumps(p)
+            linhas.append(row)
+        vis.linhas = vis.linhas[:1] + linhas
+        st_real.cache_data.clear()
+        at = self._entrar_e_carregar()
+        self._mes(at, "10")
+        ss = at.session_state
+        importadas = {(ss[f"rel_analise_piscina_{i}"], ss[f"rel_analise_data_{i}"],
+                       ss[f"rel_analise_ph_{i}"], ss[f"rel_analise_cl_{i}"]) for i in range(2)}
+        self.assertEqual(importadas, {("Piscina Adulto", "07/10/2026", "7,4", "0,0"),
+                                     ("Piscina Infantil", "07/10/2026", "7,5", "0,0")})
+        self.assertEqual(len(vis.linhas), 3)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

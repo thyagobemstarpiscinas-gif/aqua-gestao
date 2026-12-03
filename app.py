@@ -22897,35 +22897,13 @@ def _filtrar_mes(lancamentos, mes, ano):
     return [lc for lc in lancamentos if lancamento_pertence_mes_ano(lc.get("data", ""), mes, ano)]
 
 def _limitar_lancamentos_rt_um_por_semana(lancamentos):
-    """Mantém somente um lançamento RT em cada semana ISO.
+    """Seleciona uma visita RT por piscina/semana, mantendo a data real."""
+    from utils.rt_selecao_semanal import selecionar_visitas_rt_semanais
+    return selecionar_visitas_rt_semanais(lancamentos)
 
-    Preserva a primeira ocorrência válida da semana e descarta duplicidades de
-    importação (local + Sheets) sem alterar os registros de origem.
-    """
-    resultado = []
-    semanas_vistas = set()
-    for lc in lancamentos or []:
-        data_txt = normalizar_data_visita(lc.get("data", ""))
-        try:
-            data_obj = datetime.strptime(data_txt, "%d/%m/%Y").date()
-        except Exception:
-            continue
-        iso = data_obj.isocalendar()
-        chave_semana = (iso.year, iso.week)
-        if chave_semana in semanas_vistas:
-            continue
-        semanas_vistas.add(chave_semana)
-        resultado.append(lc)
-    return resultado
-
-# Une local + Sheets sem duplicar (por data+operador)
-_vistos = set()
-lancamentos_disponiveis = []
-for lc in lancamentos_local + lancamentos_sheets:
-    _chave = f"{lc.get('data','')}-{lc.get('operador','')}-{lc.get('ph','')}"
-    if _chave not in _vistos:
-        _vistos.add(_chave)
-        lancamentos_disponiveis.append(lc)
+# Identidade de visita, sem descartar outra piscina enviada em mensagem separada.
+from utils.bem_star_mensal import deduplicar_lancamentos as _deduplicar_lancamentos_rt
+lancamentos_disponiveis = _deduplicar_lancamentos_rt(lancamentos_local + lancamentos_sheets)
 
 # Filtra pelo período do relatório (mês e ano digitados, sem preencher ano automaticamente)
 _periodo_rel_ok = periodo_relatorio_valido(st.session_state.get("rel_mes_referencia"), st.session_state.get("rel_ano_referencia"))
@@ -22948,10 +22926,8 @@ if nome_rel_atual and _qtd_excluidas_nao_rt:
         "ou não terem marca de visita técnica RT. Os registros continuam na planilha."
     )
 
-# Manter somente a visita semanal de RT (terça-feira) e impedir duplicidade na semana.
-lancamentos_disponiveis = _limitar_lancamentos_rt_um_por_semana(
-    filtrar_lancamentos_rt_tercas(lancamentos_disponiveis)
-)
+# Seleciona a visita semanal de RT por piscina na data real, em qualquer dia.
+lancamentos_disponiveis = _limitar_lancamentos_rt_um_por_semana(lancamentos_disponiveis)
 
 def _importar_lancamentos(lancamentos):
     """Preenche o relatório com os lançamentos de campo."""

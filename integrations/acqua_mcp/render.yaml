@@ -1,0 +1,33 @@
+# Revisar custos antes de criar. Este arquivo não contrata nem publica o serviço.
+services:
+  - type: web
+    name: acqua-mcp
+    runtime: docker
+    plan: starter
+    numInstances: 1
+    dockerfilePath: ./integrations/acqua_mcp/Dockerfile
+    dockerContext: .
+    disk:
+      name: acqua-mcp-lock
+      mountPath: /var/data
+      sizeGB: 1
+    healthCheckPath: /health
+    envVars:
+      - key: ACQUA_MCP_LOCK_FILE
+        value: /var/data/acqua/writer.lock
+      - key: ACQUA_MCP_WRITE_ENABLED
+        value: "false"
+      - key: ACQUA_SHEETS_ID
+        sync: false
+      - key: ACQUA_GOOGLE_CREDENTIALS_JSON
+        sync: false
+      - key: ACQUA_RT_NOME
+        sync: false
+      - key: ACQUA_MCP_RESOURCE
+        sync: false
+      - key: ACQUA_OAUTH_ISSUER
+        sync: false
+      - key: ACQUA_OAUTH_JWKS_URL
+        sync: false
+      - key: ACQUA_OAUTH_ALLOWED_SUBJECTS
+        sync: false
