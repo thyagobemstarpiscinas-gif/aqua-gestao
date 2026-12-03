@@ -49,7 +49,7 @@ from utils.vencimentos import (
 )
 from utils.arquivos import classificar_arquivo, chave_segura
 from utils.normalizacao import normalizar_texto_busca, nomes_condominio_equivalentes
-from utils.datas_visitas import normalizar_data_visita, lancamento_pertence_mes_ano, filtrar_lancamentos_rt_tercas
+from utils.datas_visitas import normalizar_data_visita, lancamento_pertence_mes_ano
 from rt_monthly_report import (
     normalize_rt_records,
     select_records_by_condominium,
@@ -22896,33 +22896,14 @@ def _filtrar_mes(lancamentos, mes, ano):
         return []
     return [lc for lc in lancamentos if lancamento_pertence_mes_ano(lc.get("data", ""), mes, ano)]
 
-def _limitar_lancamentos_rt_um_por_semana(lancamentos):
-    """Mantém somente um lançamento RT em cada semana ISO.
-
-    Preserva a primeira ocorrência válida da semana e descarta duplicidades de
-    importação (local + Sheets) sem alterar os registros de origem.
-    """
-    resultado = []
-    semanas_vistas = set()
-    for lc in lancamentos or []:
-        data_txt = normalizar_data_visita(lc.get("data", ""))
-        try:
-            data_obj = datetime.strptime(data_txt, "%d/%m/%Y").date()
-        except Exception:
-            continue
-        iso = data_obj.isocalendar()
-        chave_semana = (iso.year, iso.week)
-        if chave_semana in semanas_vistas:
-            continue
-        semanas_vistas.add(chave_semana)
-        resultado.append(lc)
-    return resultado
-
-# Une local + Sheets sem duplicar (por data+operador)
+# Une local + Sheets pelo identificador da visita, com fallback para registros antigos.
 _vistos = set()
 lancamentos_disponiveis = []
 for lc in lancamentos_local + lancamentos_sheets:
-    _chave = f"{lc.get('data','')}-{lc.get('operador','')}-{lc.get('ph','')}"
+    _id_visita = str(lc.get("id_visita") or "").strip()
+    _chave = ("id", _id_visita) if _id_visita else (
+        "legado", lc.get("data", ""), lc.get("operador", ""), lc.get("ph", "")
+    )
     if _chave not in _vistos:
         _vistos.add(_chave)
         lancamentos_disponiveis.append(lc)
@@ -22937,8 +22918,7 @@ if nome_rel_atual and not _periodo_rel_ok:
     )
 
 # Só visitas técnicas RT (PIN RT ou RT manual) alimentam o mensal: visitas de operador
-# e linhas sem marca de RT ficam fora, antes do limite semanal, para não ocuparem a
-# vaga da semana. Os registros continuam na planilha.
+# e linhas sem marca de RT ficam fora. Os registros continuam na planilha.
 _qtd_antes_filtro_rt = len(lancamentos_disponiveis)
 lancamentos_disponiveis = exclude_operator_records(lancamentos_disponiveis)
 _qtd_excluidas_nao_rt = _qtd_antes_filtro_rt - len(lancamentos_disponiveis)
@@ -22948,10 +22928,8 @@ if nome_rel_atual and _qtd_excluidas_nao_rt:
         "ou não terem marca de visita técnica RT. Os registros continuam na planilha."
     )
 
-# Manter somente a visita semanal de RT (terça-feira) e impedir duplicidade na semana.
-lancamentos_disponiveis = _limitar_lancamentos_rt_um_por_semana(
-    filtrar_lancamentos_rt_tercas(lancamentos_disponiveis)
-)
+# Usa a data real de cada visita RT, inclusive reposições e horários por condomínio.
+lancamentos_disponiveis = sort_records_chronologically(lancamentos_disponiveis)
 
 def _importar_lancamentos(lancamentos):
     """Preenche o relatório com os lançamentos de campo."""
